@@ -1,0 +1,29 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && $code.matches(/^[A-Z2-9]{5}$/)",
+        "players": {
+          "$key": {
+            ".write": "auth != null && $code.matches(/^[A-Z2-9]{5}$/) && $key.beginsWith(auth.uid + '-') && $key.length <= 40",
+            ".validate": "newData.hasChildren(['name', 'role'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+            "role": { ".validate": "newData.isString() && (newData.val() === 'host' || newData.val() === 'guest')" },
+            "r": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1000000" },
+            "ph": { ".validate": "newData.isString() && newData.val().length <= 1" },
+            "seed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295" },
+            "sec": { ".validate": "newData.isNumber() && newData.val() >= 10 && newData.val() <= 30" },
+            "opp": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "pk": {
+              ".validate": "newData.hasChildren(['0', '1'])",
+              "$i": { ".validate": "($i === '0' || $i === '1') && newData.isNumber() && newData.val() >= 0 && newData.val() <= 51" }
+            },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

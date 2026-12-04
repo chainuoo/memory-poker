@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기억 포커</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=DM+Serif+Display&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 배치: 한 칼럼의 카드룸 테이블. 위에서 아래로 점수, 시작 화면 또는 대기실, 상태, 16장 판, 공유 카드, 버튼, 결과. 어두운 펠트 한 가지 테마로 고정한다. */
+:root{
+  --felt:#0c1b19;
+  --felt-hi:#16302c;
+  --panel:#112623;
+  --ink:#e8efe9;
+  --muted:#93a8a2;
+  --line:rgba(232,239,233,.16);
+  --paper:#f3f0e6;
+  --card-ink:#14181b;
+  --red:#c4342d;
+  --gold:#ecb545;
+  --cpu:#69b6d8;
+  --good:#8ad99a;
+  --bad:#f08577;
+  --display:"Black Han Sans","Noto Sans KR",sans-serif;
+  --body:"Noto Sans KR",system-ui,sans-serif;
+  --serif:"DM Serif Display",Georgia,serif;
+  color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{
+  background:var(--felt) radial-gradient(120% 70% at 50% 0%,var(--felt-hi),var(--felt) 70%) no-repeat;
+  color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;
+  -webkit-tap-highlight-color:transparent;
+}
+button{font:inherit;color:inherit}
+#app{max-width:520px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:18px}
+
+/* 머리글과 점수 */
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.logo{font-family:var(--display);font-size:42px;line-height:1;margin:0;letter-spacing:.01em}
+.logo small{display:block;font-family:var(--body);font-size:13px;font-weight:500;color:var(--muted);letter-spacing:.04em;margin-top:6px}
+.suits{font-size:20px;letter-spacing:.2em;white-space:nowrap}
+.suits .r{color:var(--red)}
+.score{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.score div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel);text-align:center}
+.score b{display:block;font-family:var(--display);font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.score span{font-size:12px;color:var(--muted)}
+.score .w b{color:var(--gold)}
+
+/* 공통 버튼 */
+.btn{min-height:48px;padding:0 20px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:700;font-size:16px}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#241a05}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn:disabled{opacity:.4;cursor:not-allowed;filter:none}
+:focus-visible{outline:3px solid var(--cpu);outline-offset:3px}
+
+/* 화면 전환: 시작 화면, 대기실, 테이블 */
+#app[data-phase="menu"] #table,#app[data-phase="lobby"] #table{display:none}
+#app:not([data-phase="menu"]) #menu{display:none}
+#app:not([data-phase="lobby"]) #lobby{display:none}
+
+/* 시작 화면 */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.panel h2{font-family:var(--display);font-weight:400;font-size:22px;margin:0 0 12px}
+.rules{margin:0 0 18px;padding:0;list-style:none;counter-reset:r;display:flex;flex-direction:column;gap:10px}
+.rules li{counter-increment:r;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.rules li::before{content:counter(r);font-family:var(--display);font-size:16px;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#241a05;display:grid;place-items:center}
+.setting{margin:0 0 16px;border:0;padding:0}
+.setting legend{font-size:14px;color:var(--muted);margin-bottom:8px;padding:0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--felt);border-color:var(--ink);font-weight:700}
+.note{font-size:13px;color:var(--muted);margin:0 0 18px}
+#menu>.btn,#menu .mp .btn.wide{width:100%}
+.sep{display:flex;align-items:center;gap:12px;margin:24px 0 16px;color:var(--muted);font-size:14px;font-family:var(--display)}
+.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.field{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.field label{font-size:14px;color:var(--muted)}
+.field input{min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--felt);color:var(--ink);padding:0 14px;font:inherit;font-size:16px;width:100%}
+.joinrow{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:10px}
+.joinrow input{min-width:0;width:100%;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--felt);color:var(--ink);padding:0 12px;text-transform:uppercase;letter-spacing:.2em;font-family:var(--display);font-size:20px;text-align:center}
+.joinrow input::placeholder{letter-spacing:.04em;font-family:var(--body);font-size:15px;color:var(--muted)}
+.joinrow .btn{white-space:nowrap;min-width:84px}
+.mpmsg{font-size:14px;color:var(--muted);margin:0 0 12px;min-height:1.5em}
+.mpmsg.err{color:var(--bad)}
+
+/* 대기실 */
+.codebox{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px dashed var(--gold);border-radius:12px;padding:10px 12px 10px 18px;margin:0 0 14px}
+.codebox b{font-family:var(--display);font-size:40px;letter-spacing:.18em;font-weight:400;color:var(--gold);line-height:1.2}
+.codebox .btn{min-height:40px;padding:0 14px;font-size:14px}
+.plist{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:8px}
+.plist li{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--felt);word-break:break-all}
+.plist .badge{font-size:12px;color:var(--muted);white-space:nowrap}
+.plist .empty{color:var(--muted);border-style:dashed}
+#lobby .hint{min-height:0;margin:0 0 14px}
+
+/* 상태 막대 */
+.status{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.status .ph{font-family:var(--display);font-size:22px}
+.status .rd{font-size:13px;color:var(--muted);word-break:break-all}
+.clock{font-family:var(--display);font-size:44px;line-height:1;min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+.clock.warn{color:var(--bad)}
+.clock.off{visibility:hidden}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold);transform-origin:left;transform:scaleX(1)}
+.bar.warn i{background:var(--bad)}
+.hint{margin:0;min-height:3em;color:var(--muted);font-size:15px}
+.hint strong{color:var(--ink)}
+
+/* 카드 */
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;max-width:440px;width:100%;margin:0 auto;padding:6px}
+.card{position:relative;display:block;width:100%;aspect-ratio:5/7;padding:0;border:0;background:none;perspective:700px;container-type:inline-size;border-radius:8%/5.7%}
+button.card{cursor:default}
+#app[data-phase="pick"] .board button.card{cursor:pointer}
+.flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,.7,.3,1)}
+.card.up .flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:8%/5.7%;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
+.flip .front{transform:rotateY(180deg)}
+.back{
+  background:
+    repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 2px,transparent 2px 9px),
+    repeating-linear-gradient(-45deg,rgba(255,255,255,.08) 0 2px,transparent 2px 9px),
+    #1f5a52;
+  border:3px solid var(--paper);
+  box-shadow:0 2px 6px rgba(0,0,0,.35);
+}
+.back::after{content:"?";position:absolute;inset:18% 22%;border:2px solid var(--paper);border-radius:50%;display:grid;place-items:center;font-family:var(--serif);font-size:34cqw;color:var(--paper);background:#1f5a52}
+.front{background:var(--paper);color:var(--card-ink);box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.front.red{color:var(--red)}
+.front .rk{position:absolute;left:10%;top:5%;font-family:var(--serif);font-size:34cqw;line-height:1}
+.front .st{position:absolute;left:11%;top:36%;font-size:24cqw;line-height:1}
+.front .big{position:absolute;right:9%;bottom:4%;font-size:56cqw;line-height:1;opacity:.92}
+.card::before,.card::after{content:"";position:absolute;border-radius:10%/7%;pointer-events:none;border:3px solid transparent;transition:border-color .15s}
+.card::after{inset:-5px}
+.card::before{inset:-10px}
+.card.sel::after{border-color:var(--gold)}
+.card.cpu::before{border-color:var(--cpu);border-style:dashed}
+.board button.card:hover::after{border-color:rgba(236,181,69,.45)}
+.board button.card.sel:hover::after{border-color:var(--gold)}
+.tag{position:absolute;z-index:3;bottom:-11px;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:9px;display:none;max-width:90%;white-space:nowrap;overflow:hidden}
+.tag.me{left:-6px;background:var(--gold);color:#241a05}
+.tag.cpu{right:-6px;background:var(--cpu);color:#06222e}
+#app[data-phase="result"] .card.sel .tag.me,#app[data-phase="result"] .card.cpu .tag.cpu{display:block}
+
+.shared h2{font-family:var(--display);font-weight:400;font-size:18px;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+.shared h2 span{font-family:var(--body);font-size:13px;color:var(--muted)}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:300px;margin:0 auto;padding:4px}
+.slot{aspect-ratio:5/7;border:2px dashed var(--line);border-radius:8%/5.7%}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions:empty{display:none}
+.actions .btn{flex:1 1 140px}
+
+/* 결과 */
+.result{display:flex;flex-direction:column;gap:14px}
+.result:empty{display:none}
+.banner{border-radius:14px;padding:16px 18px;border:1px solid var(--line);background:var(--panel)}
+.banner h2{margin:0;font-family:var(--display);font-weight:400;font-size:34px;line-height:1.1}
+.banner p{margin:6px 0 0;color:var(--muted);font-size:15px}
+.banner.win{border-color:var(--gold)}
+.banner.win h2{color:var(--gold)}
+.banner.lose h2{color:var(--bad)}
+.banner.draw h2{color:var(--ink)}
+.hrow{display:grid;grid-template-columns:56px 1fr;gap:6px 12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.hrow .who{font-weight:700;font-size:14px;word-break:break-all;line-height:1.3}
+.hrow .who.me{color:var(--gold)}
+.hrow .who.cpu{color:var(--cpu)}
+.hrow .who.best{color:var(--good)}
+.minis{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.mcard{position:relative;aspect-ratio:5/7;container-type:inline-size}
+.mcard .face{position:absolute;inset:0}
+.mcard.pk .face{outline:3px solid var(--gold);outline-offset:1px}
+.hrow.c .mcard.pk .face{outline-color:var(--cpu)}
+.hrow.b .mcard.pk .face{outline-color:var(--good)}
+.mcard:not(.pk) .face{opacity:.62}
+.hname{grid-column:1/-1;font-weight:700;font-size:16px}
+.hname small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;border:2px solid var(--gold);vertical-align:-2px;margin-right:6px}
+.legend i.c{border:2px dashed var(--cpu)}
+@media (max-width:380px){.logo{font-size:34px}.suits{display:none}.board,.row3{gap:10px}.codebox b{font-size:32px}}
+</style>
+</head>
+<body>
+<main id="app" data-phase="menu">
+  <header class="top">
+    <h1 class="logo">기억 포커<small>16장을 외우고, 2장을 골라 5장 족보로 승부</small></h1>
+    <div class="suits" aria-hidden="true">♠<span class="r">♥♦</span>♣</div>
+  </header>
+
+  <p class="mpmsg err" id="netWarn" hidden>서버와 통신하지 못했어요. 연결을 확인해 주세요.</p>
+
+  <div class="score" aria-label="전적">
+    <div class="w"><b id="sW">0</b><span>승</span></div>
+    <div><b id="sD">0</b><span>무승부</span></div>
+    <div><b id="sL">0</b><span>패</span></div>
+  </div>
+
+  <section id="menu" class="panel">
+    <h2>게임 방법</h2>
+    <ol class="rules">
+      <li>52장 중 무작위 16장이 정해진 시간 동안 공개됩니다. 숫자와 무늬를 외우세요.</li>
+      <li>카드가 모두 뒤집히고 공유 카드 3장이 공개됩니다.</li>
+      <li>기억을 더듬어 16장 중 2장을 고르세요. 공유 카드 3장과 합쳐 5장 족보가 됩니다.</li>
+      <li>족보가 높은 쪽이 이깁니다. 같으면 높은 숫자, 그다음 남는 카드 숫자 순으로 비교하고, 끝까지 같으면 무승부입니다.</li>
+    </ol>
+    <fieldset class="setting">
+      <legend>암기 시간 (친구와 할 때는 방장의 설정)</legend>
+      <div class="seg" data-key="sec">
+        <button type="button" data-v="10" aria-pressed="false">10초</button>
+        <button type="button" data-v="20" aria-pressed="true">20초</button>
+        <button type="button" data-v="30" aria-pressed="false">30초</button>
+      </div>
+    </fieldset>
+
+    <div class="sep">혼자서</div>
+    <fieldset class="setting">
+      <legend>CPU 기억력</legend>
+      <div class="seg" data-key="cpu">
+        <button type="button" data-v="0.35" aria-pressed="false">낮음</button>
+        <button type="button" data-v="0.6" aria-pressed="true">보통</button>
+        <button type="button" data-v="0.85" aria-pressed="false">높음</button>
+      </div>
+    </fieldset>
+    <p class="note">CPU도 같은 16장에서 2장을 고르며, 둘이 같은 카드를 고를 수도 있습니다. CPU는 카드마다 정해진 확률로만 기억하고, 기억한 카드 안에서 가장 높은 족보를 만드는 2장을 고릅니다.</p>
+    <button type="button" class="btn primary" id="btnStart">CPU와 시작</button>
+
+    <div class="sep">친구와 함께</div>
+    <div class="mp">
+      <p class="mpmsg" id="mpState">연결을 확인하는 중…</p>
+      <div class="field">
+        <label for="nick">내 이름</label>
+        <input id="nick" type="text" maxlength="12" placeholder="플레이어" autocomplete="off">
+      </div>
+      <button type="button" class="btn primary wide" id="btnCreate" disabled>방 만들기</button>
+      <div class="joinrow">
+        <input id="codeIn" type="text" maxlength="5" placeholder="방 코드 5자리" autocomplete="off" aria-label="방 코드">
+        <button type="button" class="btn" id="btnJoin" disabled>참가</button>
+      </div>
+      <p class="mpmsg" id="mpMsg" style="margin-top:12px"></p>
+      <p class="note" style="margin:0">두 사람이 같은 16장을 보고 각자 2장을 고른 뒤, 둘 다 확정하면 동시에 공개됩니다. 상대는 같은 웹 주소로 들어와 코드를 입력하면 됩니다.</p>
+    </div>
+  </section>
+
+  <section id="lobby" class="panel">
+    <h2>대기실</h2>
+    <div class="codebox"><b id="lobCode">-----</b><button type="button" class="btn" id="btnCopy">코드 복사</button></div>
+    <ul class="plist" id="plist"></ul>
+    <p class="hint" id="lobMsg"></p>
+    <div class="actions" id="lobActions"></div>
+  </section>
+
+  <section id="table">
+    <div class="status">
+      <div><div class="ph" id="phaseLabel"></div><div class="rd" id="roundLabel"></div></div>
+      <div class="clock" id="clock" aria-live="off">20</div>
+    </div>
+    <div class="bar" id="bar"><i id="barFill"></i></div>
+    <p class="hint" id="hint"></p>
+    <div class="board" id="board"></div>
+    <div class="shared">
+      <h2>공유 카드 <span>모든 플레이어가 함께 쓰는 3장</span></h2>
+      <div class="row3" id="sharedRow"></div>
+    </div>
+    <div class="actions" id="actions"></div>
+    <div class="result" id="result" aria-live="polite"></div>
+  </section>
+</main>
+
+<script id="logic">
+/* 순수 로직: 화면과 무관 */
+const SUITS=['♠','♥','♦','♣'];
+const SUIT_KO=['스페이드','하트','다이아몬드','클로버'];
+const RANK_LABEL={2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A'};
+const RL=r=>RANK_LABEL[r];
+
+function makeDeck(){
+  const d=[];
+  for(let s=0;s<4;s++)for(let r=2;r<=14;r++)d.push({id:s*13+(r-2),r,s});
+  return d;
+}
+function shuffle(a){
+  a=a.slice();
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+/* 같은 시드면 두 화면에서 같은 덱이 나온다 */
+function mulberry32(a){
+  return function(){
+    a|=0;a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function dealFromSeed(seed){
+  const rng=mulberry32(seed>>>0);
+  const a=makeDeck();
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+function validSeed(s){return Number.isInteger(s)&&s>=0&&s<=4294967295;}
+function validRound(r){return Number.isInteger(r)&&r>=1&&r<1000000;}
+/* 상대가 보낸 선택이 이번 판 16장 중 서로 다른 2장인지 */
+function validPicks(pk,boardCards){
+  if(!Array.isArray(pk)||pk.length!==2)return false;
+  if(!Number.isInteger(pk[0])||!Number.isInteger(pk[1])||pk[0]===pk[1])return false;
+  const ids=boardCards.map(c=>c.id);
+  return ids.includes(pk[0])&&ids.includes(pk[1]);
+}
+
+/* 5장 평가. cat: 0 하이카드 ... 9 로열 스트레이트 플러시. tb: 같은 cat 안에서 비교할 숫자 배열(앞이 우선) */
+function evaluate(cards){
+  const ranks=cards.map(c=>c.r).sort((a,b)=>b-a);
+  const flush=cards.every(c=>c.s===cards[0].s);
+  let straightHigh=0;
+  if(new Set(ranks).size===5){
+    if(ranks[0]-ranks[4]===4)straightHigh=ranks[0];
+    else if(ranks.join()==='14,5,4,3,2')straightHigh=5;
+  }
+  const counts={};
+  ranks.forEach(r=>{counts[r]=(counts[r]||0)+1;});
+  const groups=Object.keys(counts).map(r=>({r:+r,c:counts[r]})).sort((a,b)=>b.c-a.c||b.r-a.r);
+  const pattern=groups.map(g=>g.c).join('');
+  const byGroup=groups.map(g=>g.r);
+  if(straightHigh&&flush)return{cat:straightHigh===14?9:8,tb:[straightHigh]};
+  if(pattern==='41')return{cat:7,tb:byGroup};
+  if(pattern==='32')return{cat:6,tb:byGroup};
+  if(flush)return{cat:5,tb:ranks};
+  if(straightHigh)return{cat:4,tb:[straightHigh]};
+  if(pattern==='311')return{cat:3,tb:byGroup};
+  if(pattern==='221')return{cat:2,tb:byGroup};
+  if(pattern==='2111')return{cat:1,tb:byGroup};
+  return{cat:0,tb:ranks};
+}
+function compareHands(a,b){
+  if(a.cat!==b.cat)return a.cat>b.cat?1:-1;
+  for(let i=0;i<a.tb.length;i++){
+    if(a.tb[i]!==b.tb[i])return a.tb[i]>b.tb[i]?1:-1;
+  }
+  return 0;
+}
+function handName(h){
+  const t=h.tb;
+  switch(h.cat){
+    case 9:return '로열 스트레이트 플러시';
+    case 8:return `스트레이트 플러시 (${RL(t[0])} 하이)`;
+    case 7:return `${RL(t[0])} 포카드`;
+    case 6:return `${RL(t[0])} 풀하우스 (${RL(t[1])} 페어)`;
+    case 5:return `플러시 (${RL(t[0])} 하이)`;
+    case 4:return `${RL(t[0])} 하이 스트레이트`;
+    case 3:return `${RL(t[0])} 트리플`;
+    case 2:return `${RL(t[0])}·${RL(t[1])} 투페어`;
+    case 1:return `${RL(t[0])} 원페어`;
+    default:return `${RL(t[0])} 하이카드`;
+  }
+}
+/* 공유 3장 + 보드 16장 중 2장으로 만들 수 있는 최고 조합 */
+function bestPair(board,shared){
+  let best=null;
+  for(let i=0;i<board.length;i++)for(let j=i+1;j<board.length;j++){
+    const h=evaluate([...shared,board[i],board[j]]);
+    if(!best||compareHands(h,best.h)>0)best={h,cards:[board[i],board[j]]};
+  }
+  return best;
+}
+</script>
+
+<script id="ui">
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* 상대가 보낸 이름은 신뢰하지 않는다: 제어문자 제거, 12자 제한 */
+const cleanName=(s,fb)=>{s=String(s==null?'':s).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g,'').trim().slice(0,12);return s||fb;};
+
+const app=$('#app'),boardEl=$('#board'),sharedEl=$('#sharedRow'),hintEl=$('#hint'),actionsEl=$('#actions'),resultEl=$('#result');
+const clockEl=$('#clock'),barEl=$('#bar'),fillEl=$('#barFill'),lobActionsEl=$('#lobActions');
+const PICK_SEC=30;
+const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const settings={sec:20,cpu:0.6};
+const score={w:0,d:0,l:0};
+let mode='solo';
+let phase='menu',round=0,board=[],shared=[],sel=[],cpuIds=[],timer=null,endAt=0,totalMs=0,boardEls=[],byId={};
+/* 친구와 하기 */
+let lobbyApi; /* undefined: 확인 중, null: 사용 불가 */
+let netError='';
+let room=null,isHost=false,code='',myName='',oppPeer=null,oppName='상대',sawHost=false,fullRoom=false,lobbyNote='';
+let unsubPeers=null,unsubConn=null,missingTimer=null,missingConfirmed=false;
+
+function cardName(c){return `${SUIT_KO[c.s]} ${RL(c.r)}`;}
+function faceFront(c){
+  const red=c.s===1||c.s===2;
+  return `<div class="face front${red?' red':''}"><span class="rk">${RL(c.r)}</span><span class="st">${SUITS[c.s]}</span><span class="big">${SUITS[c.s]}</span></div>`;
+}
+function makeCard(c,tag){
+  const el=document.createElement(tag);
+  el.className='card';
+  el.dataset.id=c.id;
+  if(tag==='button')el.type='button';
+  el.innerHTML=`<div class="flip"><div class="face back"></div>${faceFront(c)}</div><span class="tag me">나</span><span class="tag cpu">CPU</span>`;
+  return el;
+}
+function flipEl(el,up,i){
+  const c=byId[el.dataset.id];
+  el.classList.toggle('up',up);
+  el.querySelector('.flip').style.transitionDelay=(up&&i!=null?i*40:0)+'ms';
+  const idx=el.dataset.n?`${el.dataset.n}번 카드`:'공유 카드';
+  el.setAttribute('aria-label',up?`${idx}: ${cardName(c)}`:`${idx}: 뒤집힘`);
+}
+function setPhase(p){phase=p;app.dataset.phase=p;}
+function renderScore(){$('#sW').textContent=score.w;$('#sD').textContent=score.d;$('#sL').textContent=score.l;}
+
+function renderBoard(){
+  boardEl.innerHTML='';boardEls=[];
+  board.forEach((c,i)=>{
+    const el=makeCard(c,'button');
+    el.dataset.n=i+1;
+    boardEl.appendChild(el);boardEls.push(el);
+    flipEl(el,true);
+  });
+}
+function renderShared(up){
+  sharedEl.innerHTML='';
+  if(!up){for(let i=0;i<3;i++){const s=document.createElement('div');s.className='slot';sharedEl.appendChild(s);}return;}
+  shared.forEach((c,i)=>{
+    const el=makeCard(c,'div');
+    sharedEl.appendChild(el);
+    flipEl(el,false);
+    setTimeout(()=>flipEl(el,true,i),350);
+  });
+}
+function setActions(list,target){
+  (target||actionsEl).innerHTML=list.map(a=>`<button type="button" class="btn${a.primary?' primary':''}" data-act="${a.act}"${a.disabled?' disabled':''}>${a.label}</button>`).join('');
+}
+
+/* 한 판의 시작: 혼자서든 친구와든 같은 흐름 */
+function beginRound(r,deck,sec){
+  round=r;
+  byId={};deck.forEach(c=>{byId[c.id]=c;});
+  board=deck.slice(0,16);shared=deck.slice(16,19);sel=[];cpuIds=[];
+  resultEl.innerHTML='';
+  renderBoard();renderShared(false);
+  setPhase('memorize');
+  $('#phaseLabel').textContent='암기 시간';
+  $('#roundLabel').textContent=mode==='multi'?`${r}번째 판 · 상대 ${oppName}`:`${r}번째 판`;
+  hintEl.innerHTML=mode==='multi'
+    ?`<strong>16장의 숫자와 무늬를 외우세요.</strong> 상대도 같은 16장을 보고 있어요.`
+    :'<strong>16장의 숫자와 무늬를 외우세요.</strong> 무늬는 플러시, 숫자는 페어와 스트레이트에 쓰입니다.';
+  setActions([{act:'skip',label:'다 외웠어요'}]);
+  clockEl.classList.remove('off');barEl.style.display='';
+  runClock(sec,toPick);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function startSolo(){
+  mode='solo';
+  beginRound(round+1,shuffle(makeDeck()),settings.sec);
+}
+function runClock(sec,onEnd){
+  clearInterval(timer);
+  totalMs=sec*1000;endAt=Date.now()+totalMs;
+  const tick=()=>{
+    const left=Math.max(0,endAt-Date.now());
+    clockEl.textContent=Math.ceil(left/1000);
+    fillEl.style.transform=`scaleX(${left/totalMs})`;
+    const warn=left<=5000;
+    clockEl.classList.toggle('warn',warn);barEl.classList.toggle('warn',warn);
+    if(left<=0){clearInterval(timer);onEnd();}
+  };
+  tick();timer=setInterval(tick,100);
+}
+function toPick(){
+  if(phase!=='memorize')return;
+  clearInterval(timer);
+  setPhase('pick');
+  $('#phaseLabel').textContent='카드 선택';
+  boardEls.forEach(el=>flipEl(el,false));
+  renderShared(true);
+  if(mode==='multi'){
+    clockEl.classList.remove('off');barEl.style.display='';
+    runClock(PICK_SEC,()=>lockMulti(true));
+    pres({r:round,ph:'p'});
+  }else{
+    clockEl.classList.add('off');barEl.style.display='none';
+  }
+  updatePickUI();
+}
+function updatePickUI(msg){
+  const tail=mode==='multi'?` ${PICK_SEC}초 안에 확정하지 않으면 남은 카드는 무작위로 채워져요.`:'';
+  hintEl.innerHTML=msg||`<strong>기억을 떠올려 2장을 고르세요.</strong> 선택 ${sel.length}/2. 선택한 카드를 다시 누르면 취소됩니다.${tail}`;
+  setActions([
+    {act:'confirm',label:mode==='multi'?'이 2장으로 확정':'이 2장으로 승부',primary:true,disabled:sel.length!==2},
+    {act:'clear',label:'선택 취소',disabled:sel.length===0}
+  ]);
+}
+
+/* CPU */
+function cpuPick(){
+  const known=board.filter(()=>Math.random()<settings.cpu);
+  if(known.length>=2){
+    let best=null;
+    for(let i=0;i<known.length;i++)for(let j=i+1;j<known.length;j++){
+      const h=evaluate([...shared,known[i],known[j]]);
+      if(!best||compareHands(h,best.h)>0)best={h,ids:[known[i].id,known[j].id]};
+    }
+    return best.ids;
+  }
+  const ids=known.map(c=>c.id);
+  const rest=shuffle(board.filter(c=>!ids.includes(c.id)));
+  while(ids.length<2)ids.push(rest.pop().id);
+  return ids;
+}
+
+/* 결과 화면 */
+function miniCard(c,pk){return `<div class="mcard${pk?' pk':''}">${faceFront(c)}</div>`;}
+function handRow(cls,labelHtml,labelCls,picks,h,extra){
+  return `<div class="hrow ${cls}"><div class="who ${labelCls}">${labelHtml}</div>
+    <div class="minis">${shared.map(c=>miniCard(c,false)).join('')}${picks.map(c=>miniCard(c,true)).join('')}</div>
+    <div class="hname">${handName(h)}${extra?`<small>${extra}</small>`:''}</div></div>`;
+}
+function showResult(myIds,oppIds,oppLabel){
+  const mine=myIds.map(id=>byId[id]);
+  const opp=oppIds.map(id=>byId[id]);
+  cpuIds=oppIds;
+  const hMe=evaluate([...shared,...mine]);
+  const hOpp=evaluate([...shared,...opp]);
+  const cmp=compareHands(hMe,hOpp);
+  if(cmp>0)score.w++;else if(cmp<0)score.l++;else score.d++;
+  const best=bestPair(board,shared);
+  const perfect=compareHands(hMe,best.h)===0;
+  const who=esc(oppLabel);
+
+  clearInterval(timer);
+  setPhase('result');
+  $('#phaseLabel').textContent='결과';
+  clockEl.classList.add('off');barEl.style.display='none';
+  hintEl.textContent=(mode==='multi'&&!isHost)?'방장이 다음 판을 시작하면 이어서 진행돼요.':'';
+  document.querySelectorAll('.tag.cpu').forEach(t=>{t.textContent=oppLabel.slice(0,5);});
+  boardEls.forEach((el,i)=>{
+    const id=+el.dataset.id;
+    el.classList.toggle('sel',myIds.includes(id));
+    el.classList.toggle('cpu',oppIds.includes(id));
+    flipEl(el,true,i);
+  });
+  renderScore();
+
+  const title=cmp>0?'승리':cmp<0?'패배':'무승부';
+  const cls=cmp>0?'win':cmp<0?'lose':'draw';
+  const why=cmp===0?'족보와 숫자가 모두 같아서 비겼어요.'
+    :hMe.cat!==hOpp.cat?(cmp>0?'내 족보가 더 높았어요.':`${who}의 족보가 더 높았어요.`)
+    :(cmp>0?'같은 족보에서 내 숫자가 더 높았어요.':`같은 족보에서 ${who}의 숫자가 더 높았어요.`);
+  const bestRow=perfect
+    ?`<div class="banner"><p style="margin:0">이번 판에서 만들 수 있는 가장 높은 족보를 골랐어요.</p></div>`
+    :handRow('b','최선','best',best.cards,best.h,'이번 판에서 가능한 최고 조합');
+  resultEl.innerHTML=`
+    <div class="banner ${cls}"><h2>${title}</h2><p>${why}</p></div>
+    ${handRow('','나','me',mine,hMe)}
+    ${handRow('c',who,'cpu',opp,hOpp)}
+    ${bestRow}
+    <div class="legend"><span><i></i>내가 고른 카드</span><span><i class="c"></i>${oppLabel==='CPU'?'CPU가':who+'님이'} 고른 카드</span></div>`;
+  if(mode==='multi'){
+    setActions(isHost?[{act:'next',label:'다음 판',primary:true},{act:'leave',label:'방 나가기'}]:[{act:'leave',label:'방 나가기'}]);
+  }else{
+    setActions([{act:'next',label:'다음 판',primary:true},{act:'menu',label:'설정으로'}]);
+  }
+  setTimeout(()=>resultEl.scrollIntoView({behavior:'smooth',block:'start'}),700);
+}
+function confirmSolo(){
+  if(phase!=='pick'||sel.length!==2)return;
+  showResult(sel.slice(),cpuPick(),'CPU');
+}
+
+/* ===== 친구와 함께 =====
+   동기화는 room의 presence만 쓴다. 방장이 판 번호와 시드를 올리면 두 화면이 같은 덱을 만들고,
+   선택은 확정한 순간에만 올려서 두 사람이 모두 확정하면 각자 화면에서 같은 결과를 계산한다. */
+function lockMulti(auto){
+  if(mode!=='multi'||phase!=='pick')return;
+  if(auto){
+    const pool=shuffle(board.filter(c=>!sel.includes(c.id)));
+    while(sel.length<2&&pool.length)sel.push(pool.pop().id);
+    boardEls.forEach(el=>el.classList.toggle('sel',sel.includes(+el.dataset.id)));
+  }
+  if(sel.length!==2)return;
+  clearInterval(timer);
+  setPhase('lock');
+  $('#phaseLabel').textContent='상대 대기';
+  clockEl.classList.add('off');barEl.style.display='none';
+  hintEl.innerHTML='<strong>선택을 보냈어요.</strong> 상대가 확정하면 한꺼번에 공개됩니다.';
+  setActions([]);
+  pres({r:round,ph:'l',pk:sel.slice()});
+  tryReveal();
+}
+function oppPresence(){
+  if(!room)return null;
+  const ps=room.peers();
+  const p=isHost?ps.find(x=>x.peer===oppPeer):ps.find(x=>!x.isMe&&x.presence&&x.presence.role==='host');
+  return p?p.presence:null;
+}
+function tryReveal(){
+  if(mode!=='multi'||phase!=='lock')return;
+  const op=oppPresence();
+  if(!op||op.r!==round||op.ph!=='l'||!validPicks(op.pk,board))return;
+  showResult(sel.slice(),op.pk.slice(),cleanName(op.name,'상대'));
+}
+function netWarn(on){$('#netWarn').hidden=!on;}
+function pres(patch){
+  if(!room)return;
+  room.presence(patch).then(()=>netWarn(false),e=>{console.error(e);netWarn(true);});
+}
+function hostStartRound(){
+  if(!isHost||!oppPeer)return;
+  const seed=Math.floor(Math.random()*4294967296);
+  const r=round+1;
+  pres({r,seed,sec:settings.sec,ph:'m',pk:null});
+  beginRound(r,dealFromSeed(seed),settings.sec);
+}
+function startGuestRound(r,seed,sec){
+  const s=(Number.isInteger(sec)&&sec>=10&&sec<=30)?sec:20;
+  pres({r,ph:'m',pk:null});
+  beginRound(r,dealFromSeed(seed),s);
+}
+function markMissing(){
+  if(missingTimer)return;
+  missingTimer=setTimeout(()=>{missingTimer=null;missingConfirmed=true;syncMulti();missingConfirmed=false;},3000);
+}
+function clearMissing(){if(missingTimer){clearTimeout(missingTimer);missingTimer=null;}}
+function syncMulti(){
+  if(!room)return;
+  const ps=room.peers();
+  const me=ps.find(p=>p.sameTab);
+  if(!me)return;
+  let lost=false;
+  if(isHost){
+    let opp=oppPeer?ps.find(p=>p.peer===oppPeer):null;
+    if(oppPeer&&!opp){lost=true;markMissing();}
+    else{
+      clearMissing();
+      if(!oppPeer){
+        const g=ps.find(p=>!p.isMe&&p.presence&&p.presence.role==='guest');
+        if(g){oppPeer=g.peer;opp=g;pres({opp:oppPeer});}
+      }
+      if(opp)oppName=cleanName(opp.presence.name,'친구');
+    }
+  }else{
+    const hostP=ps.find(p=>!p.isMe&&p.presence&&p.presence.role==='host');
+    if(!hostP){lost=true;markMissing();}
+    else{
+      clearMissing();sawHost=true;lobbyNote='';
+      const hp=hostP.presence;
+      oppName=cleanName(hp.name,'방장');
+      fullRoom=!!hp.opp&&hp.opp!==me.peer;
+      if(!fullRoom&&hp.opp===me.peer&&phase!=='menu'&&validRound(hp.r)&&hp.r>round&&validSeed(hp.seed)){
+        startGuestRound(hp.r,hp.seed,hp.sec);
+      }
+    }
+  }
+  if(lost&&missingConfirmed)onPeerGone();
+  else if(!lost&&phase==='lobby')renderLobby();
+  if(!lost)tryReveal();
+}
+function onPeerGone(){
+  clearInterval(timer);
+  if(phase==='lobby'){
+    if(isHost){oppPeer=null;pres({opp:null});lobbyNote='';}
+    else lobbyNote=sawHost?'방장이 방을 나갔어요.':'이 코드의 방을 찾지 못했어요. 코드를 다시 확인하거나, 방장이 먼저 방을 만들었는지 확인해 주세요.';
+    renderLobby();
+    return;
+  }
+  const msg=isHost?'상대가 방을 나갔어요.':'방장이 방을 나갔어요.';
+  if(phase==='result'){
+    hintEl.innerHTML=`<strong>${msg}</strong>`;
+  }else{
+    setPhase('gone');
+    $('#phaseLabel').textContent='연결 끊김';
+    clockEl.classList.add('off');barEl.style.display='none';
+    hintEl.innerHTML=`<strong>${msg}</strong>`;
+  }
+  setActions(isHost?[{act:'lobby',label:'대기실로',primary:true},{act:'leave',label:'방 나가기'}]:[{act:'leave',label:'방 나가기',primary:true}]);
+}
+function plistItem(ul,text,badge,empty){
+  const li=document.createElement('li');
+  if(empty)li.className='empty';
+  const a=document.createElement('span');a.textContent=text;
+  const b=document.createElement('span');b.className='badge';b.textContent=badge||'';
+  li.append(a,b);ul.appendChild(li);
+}
+function renderLobby(){
+  $('#lobCode').textContent=code;
+  const ul=$('#plist');ul.innerHTML='';
+  if(isHost){
+    plistItem(ul,`${myName} (나)`,'방장');
+    if(oppPeer)plistItem(ul,oppName,'참가자');else plistItem(ul,'상대를 기다리는 중…','',true);
+  }else{
+    plistItem(ul,sawHost?oppName:'방을 찾는 중…',sawHost?'방장':'',!sawHost);
+    plistItem(ul,`${myName} (나)`,'참가자');
+  }
+  let msg;
+  if(lobbyNote)msg=lobbyNote;
+  else if(isHost)msg=oppPeer?'상대가 들어왔어요. 시작하면 같은 16장이 두 화면에 동시에 나타나요.':'친구에게 이 코드를 알려 주세요. 친구가 같은 페이지에서 코드를 입력하고 참가를 누르면 여기에 나타납니다.';
+  else if(fullRoom)msg='이 방은 이미 두 명이 차 있어요.';
+  else msg=sawHost?'방장이 시작하면 바로 게임이 시작돼요.':'방을 찾는 중이에요…';
+  $('#lobMsg').textContent=msg;
+  setActions(isHost?[{act:'hstart',label:'게임 시작',primary:true,disabled:!oppPeer},{act:'leave',label:'방 나가기'}]:[{act:'leave',label:'방 나가기'}],lobActionsEl);
+}
+function netErrText(e){
+  const c=String((e&&(e.code||e.message))||'');
+  if(c.toUpperCase().includes('PERMISSION'))return '서버가 쓰기를 거부했어요. Firebase 규칙(rules)을 README대로 게시했는지 확인해 주세요.';
+  return '방에 들어가지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
+}
+async function enterRoom(c,host){
+  if(!lobbyApi)return;
+  myName=cleanName($('#nick').value,host?'방장':'친구');
+  mpMsg('');
+  let r=null;
+  try{
+    if(host){
+      for(let i=0;i<6&&!r;i++){
+        const cand=i===0?c:newCode();
+        try{r=await lobbyApi.join(cand,{create:true});c=cand;}
+        catch(e){if(!e||e.code!=='code_taken')throw e;}
+      }
+      if(!r){mpMsg('방 코드를 만들지 못했어요. 다시 시도해 주세요.',true);return;}
+    }else{
+      r=await lobbyApi.join(c,{create:false});
+    }
+    await r.presence(host
+      ?{role:'host',name:myName,opp:null,r:0,seed:null,sec:settings.sec,ph:null,pk:null}
+      :{role:'guest',name:myName,r:0,ph:null,pk:null});
+  }catch(e){
+    console.error(e);
+    try{if(r)await r.leave();}catch(_){}
+    mpMsg(netErrText(e),true);
+    return;
+  }
+  room=r;isHost=host;code=c;mode='multi';oppPeer=null;oppName=host?'친구':'방장';sawHost=false;fullRoom=false;lobbyNote='';round=0;
+  score.w=score.d=score.l=0;renderScore();netWarn(false);
+  unsubConn=room.onConnection?room.onConnection(c=>netWarn(!c)):null;
+  unsubPeers=room.onPeers(syncMulti);
+  setPhase('lobby');renderLobby();
+}
+function newCode(){let s='';for(let i=0;i<5;i++)s+=CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)];return s;}
+async function leaveRoom(){
+  clearInterval(timer);clearMissing();
+  if(unsubPeers){unsubPeers();unsubPeers=null;}
+  if(unsubConn){unsubConn();unsubConn=null;}
+  netWarn(false);
+  const r=room;room=null;oppPeer=null;mode='solo';round=0;sawHost=false;fullRoom=false;lobbyNote='';
+  try{if(r)await r.leave();}catch(e){}
+  setPhase('menu');
+  mpMsg('');
+}
+function toLobby(){
+  if(!isHost||!room)return;
+  oppPeer=null;round=0;lobbyNote='';
+  pres({opp:null,r:0,seed:null,ph:null,pk:null});
+  setPhase('lobby');renderLobby();syncMulti();
+}
+function mpMsg(t,err){const e=$('#mpMsg');e.textContent=t||'';e.classList.toggle('err',!!err);}
+function netErrorText(code){
+  if(code==='not_configured')return '온라인 설정이 아직 안 되어 있어요. firebase-config.js에 Firebase 값을 넣어 주세요. (README 참고)';
+  if(code==='auth/operation-not-allowed')return 'Firebase 콘솔에서 익명 로그인을 켜 주세요. (README 참고)';
+  if(code==='auth/unauthorized-domain')return '이 주소가 Firebase 승인된 도메인에 없어요. (README 문제 해결 참고)';
+  return `온라인 연결을 준비하지 못했어요 (${code||'알 수 없는 오류'}). 웹 주소로 열었는지, README의 문제 해결을 확인해 주세요.`;
+}
+function syncMenu(){
+  const st=$('#mpState');
+  if(lobbyApi===undefined)st.textContent='온라인 연결을 확인하는 중…';
+  else if(lobbyApi===null)st.textContent=netErrorText(netError);
+  else st.textContent='';
+  const on=!!lobbyApi;
+  $('#btnCreate').disabled=!on;$('#btnJoin').disabled=!on;
+}
+
+/* 입력 */
+boardEl.addEventListener('click',e=>{
+  const el=e.target.closest('.card');
+  if(!el||phase!=='pick')return;
+  const id=+el.dataset.id;
+  const at=sel.indexOf(id);
+  if(at>=0){sel.splice(at,1);el.classList.remove('sel');updatePickUI();return;}
+  if(sel.length>=2){updatePickUI('<strong>이미 2장을 골랐어요.</strong> 바꾸려면 선택한 카드를 먼저 눌러 취소하세요.');return;}
+  sel.push(id);el.classList.add('sel');updatePickUI();
+});
+function onAction(e){
+  const b=e.target.closest('button[data-act]');
+  if(!b||b.disabled)return;
+  const a=b.dataset.act;
+  if(a==='skip')toPick();
+  else if(a==='confirm')mode==='multi'?lockMulti(false):confirmSolo();
+  else if(a==='clear'){sel=[];boardEls.forEach(el=>el.classList.remove('sel'));updatePickUI();}
+  else if(a==='next')mode==='multi'?hostStartRound():startSolo();
+  else if(a==='hstart')hostStartRound();
+  else if(a==='lobby')toLobby();
+  else if(a==='leave')leaveRoom();
+  else if(a==='menu'){clearInterval(timer);setPhase('menu');}
+}
+actionsEl.addEventListener('click',onAction);
+lobActionsEl.addEventListener('click',onAction);
+$('#btnStart').addEventListener('click',()=>{round=0;startSolo();});
+$('#btnCreate').addEventListener('click',()=>{mpMsg('');enterRoom(newCode(),true);});
+$('#btnJoin').addEventListener('click',()=>{
+  const c=$('#codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(c.length!==5){mpMsg('방 코드는 5자리예요. 다시 확인해 주세요.',true);return;}
+  mpMsg('');enterRoom(c,false);
+});
+$('#codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#btnJoin').click();});
+$('#btnCopy').addEventListener('click',async()=>{
+  const b=$('#btnCopy');
+  try{await navigator.clipboard.writeText(code);b.textContent='복사됨';}
+  catch(e){b.textContent='코드를 직접 알려주세요';}
+  setTimeout(()=>{b.textContent='코드 복사';},2000);
+});
+document.querySelectorAll('.seg').forEach(seg=>{
+  seg.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    settings[seg.dataset.key]=parseFloat(b.dataset.v);
+    syncSeg();
+  });
+});
+function syncSeg(){
+  document.querySelectorAll('.seg').forEach(seg=>{
+    seg.querySelectorAll('button').forEach(b=>{
+      b.setAttribute('aria-pressed',String(parseFloat(b.dataset.v)===settings[seg.dataset.key]));
+    });
+  });
+}
+syncSeg();renderScore();syncMenu();
+(async()=>{
+  try{
+    const m=await import('./net.js');
+    lobbyApi=await m.createNet();
+  }catch(e){
+    lobbyApi=null;
+    netError=String((e&&(e.code||e.message))||e);
+    console.error(e);
+  }
+  syncMenu();
+})();
+</script>
+</body>
+</html>
